@@ -1,0 +1,104 @@
+name: Publish farmOS with OpenID Connect to GHCR
+# Manual only: Actions > "Publish farmOS with OpenID Connect to GHCR" > Run
+# workflow. The workflow file must exist on the repository's default branch for
+# the "Run workflow" button to appear.
+#
+# Builds the Dockerfile in this repository (the official farmos/farmos image plus
+# the Drupal openid_connect module) and pushes ghcr.io/<owner>/farmos:<tag> for
+# linux/amd64 only (every node of the lab is amd64) with the built-in
+# GITHUB_TOKEN; no secrets to set up. The digest and the package versions that
+# composer resolved go to the job summary, so the deployment can pin
+# ghcr.io/<owner>/farmos@sha256:... instead of a tag.
+#
+# A new GHCR package is private until its visibility is changed on GitHub
+# (Packages > the package > Package settings); nodes that pull it anonymously
+# need it public.
+on:
+  workflow_dispatch:
+    inputs:
+      farmos_version:
+        description: "farmOS image tag to build on (farmos/farmos on Docker Hub)"
+        required: false
+        default: "4.1.1"
+        type: string
+      openid_connect_version:
+        description: "drupal/openid_connect version (exact)"
+        required: false
+        default: "3.0.0-alpha11"
+        type: string
+      tag:
+        description: "Image tag (default: <farmos_version>-oidc-<openid_connect_version>)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: Build and push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Log in to GHCR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "${GITHUB_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+      - name: Create a BuildKit builder
+        run: docker buildx create --name publish --driver docker-container --use
+      - name: Build and push
+        env:
+          # Passed through the environment, never interpolated into the script.
+          INPUT_FARMOS_VERSION: ${{ inputs.farmos_version }}
+          INPUT_OIDC_VERSION: ${{ inputs.openid_connect_version }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          farmos_version="${INPUT_FARMOS_VERSION:-4.1.1}"
+          oidc_version="${INPUT_OIDC_VERSION:-3.0.0-alpha11}"
+          if [[ ! "${farmos_version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid farmOS version: ${farmos_version}" >&2
+            exit 1
+          fi
+          if [[ ! "${oidc_version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)[0-9]+)?$ ]]; then
+            echo "Invalid openid_connect version: ${oidc_version}" >&2
+            exit 1
+          fi
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          tag="${INPUT_TAG:-${farmos_version}-oidc-${oidc_version}}"
+          if [[ ! "${tag}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "Invalid image tag: ${tag}" >&2
+            exit 1
+          fi
+          image="ghcr.io/${owner}/farmos"
+          docker buildx build \
+            --pull \
+            --push \
+            --platform linux/amd64 \
+            --provenance=false \
+            --sbom=false \
+            --build-arg "FARMOS_VERSION=${farmos_version}" \
+            --build-arg "OPENID_CONNECT_VERSION=${oidc_version}" \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --metadata-file "${RUNNER_TEMP}/build.json" \
+            --tag "${image}:${tag}" \
+            .
+          digest="$(jq -r '.["containerimage.digest"]' "${RUNNER_TEMP}/build.json")"
+          # What composer resolved, read back from the pushed image.
+          # --entrypoint sh: the image's entrypoint script prints a line to stdout.
+          docker run --rm --entrypoint sh "${image}@${digest}" \
+            -c 'cd /opt/drupal && composer show --locked | grep -E "^(drupal/(openid_connect|externalauth|core)|firebase/php-jwt|farmos/farmos) "' \
+            > "${RUNNER_TEMP}/versions.txt"
+          {
+            echo "Pushed \`${image}:${tag}\`"
+            echo
+            echo "Pin it by digest: \`${image}@${digest}\`"
+            echo
+            echo "Resolved packages:"
+            echo '```'
+            cat "${RUNNER_TEMP}/versions.txt"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
