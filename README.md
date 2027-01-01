@@ -5,6 +5,11 @@ The official [farmOS](https://farmos.org) Docker image plus the Drupal
 module, so farmOS can log users in through an OpenID Connect provider
 (authentik in the home lab).
 
+The image also carries the custom module `modules/farm_map_qld`, which adds the
+Queensland Government whole-of-state satellite imagery (a public WMS, no key)
+as a base layer on every farmOS map. Raise `image_revision` in the workflow
+when `modules/` changes.
+
 The `Dockerfile` adds the module with `composer require` on top of
 `farmos/farmos:<version>`; it does not rebuild farmOS. The module is not enabled
 or configured here: that happens in the deployment.

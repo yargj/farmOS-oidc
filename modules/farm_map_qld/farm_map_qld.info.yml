@@ -1,0 +1,7 @@
+name: farmOS Queensland satellite map
+description: Adds the Queensland Government whole-of-state satellite imagery (WMS) as a base layer on farmOS maps.
+type: module
+package: farmOS Maps
+core_version_requirement: ^11
+dependencies:
+  - farm:farm_map

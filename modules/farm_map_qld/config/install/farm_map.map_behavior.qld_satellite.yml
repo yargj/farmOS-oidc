@@ -1,0 +1,11 @@
+langcode: en
+status: true
+dependencies:
+  enforced:
+    module:
+      - farm_map_qld
+id: qld_satellite
+label: 'Queensland satellite'
+description: 'Displays the Queensland Government whole-of-state satellite imagery.'
+library: 'farm_map_qld/qld_satellite'
+settings: {  }

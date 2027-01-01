@@ -9,6 +9,8 @@
 # farmOS docs/hosting/composer.md. Only /opt/drupal changes; web/sites and keys
 # stay on the deployment's volumes.
 #
+# Also adds the custom module in modules/farm_map_qld (see below).
+#
 # Build:
 #   docker build . \
 #     --build-arg FARMOS_VERSION=4.1.1 \
@@ -65,5 +67,13 @@ RUN set -eux; \
     done; \
     composer show --locked | grep -E '^(drupal/(openid_connect|externalauth|core)|firebase/php-jwt|farmos/farmos) '; \
     composer audit --locked || true
+
+# Custom module farm_map_qld: the Queensland Government satellite WMS as a base
+# layer (modules/farm_map_qld). Drupal scans web/modules recursively, so the
+# custom/ subdirectory needs no installer path. It is only enabled by the
+# deployment (`drush en farm_map_qld`), like openid_connect above.
+COPY modules/farm_map_qld /opt/drupal/web/modules/custom/farm_map_qld
+RUN chmod -R u=rwX,go=rX /opt/drupal/web/modules/custom/farm_map_qld; \
+    test -f /opt/drupal/web/modules/custom/farm_map_qld/farm_map_qld.info.yml
 
 USER www-data

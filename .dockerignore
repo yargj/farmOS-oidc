@@ -1,3 +1,5 @@
-# The build needs only the Dockerfile; keep the context empty.
+# The build needs only the Dockerfile and the custom module; keep the context
+# small.
 *
 !Dockerfile
+!modules/

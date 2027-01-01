@@ -26,8 +26,13 @@ on:
         required: false
         default: "3.0.0-alpha11"
         type: string
+      image_revision:
+        description: "Revision of the custom modules in this repository (raise it when modules/ changes)"
+        required: false
+        default: "1"
+        type: string
       tag:
-        description: "Image tag (default: <farmos_version>-oidc-<openid_connect_version>)"
+        description: "Image tag (default: <farmos_version>-oidc-<openid_connect_version>-r<image_revision>)"
         required: false
         type: string
 
@@ -53,6 +58,7 @@ jobs:
           # Passed through the environment, never interpolated into the script.
           INPUT_FARMOS_VERSION: ${{ inputs.farmos_version }}
           INPUT_OIDC_VERSION: ${{ inputs.openid_connect_version }}
+          INPUT_REVISION: ${{ inputs.image_revision }}
           INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
@@ -66,8 +72,13 @@ jobs:
             echo "Invalid openid_connect version: ${oidc_version}" >&2
             exit 1
           fi
+          revision="${INPUT_REVISION:-1}"
+          if [[ ! "${revision}" =~ ^[0-9]+$ ]]; then
+            echo "Invalid image revision: ${revision}" >&2
+            exit 1
+          fi
           owner="${GITHUB_REPOSITORY_OWNER,,}"
-          tag="${INPUT_TAG:-${farmos_version}-oidc-${oidc_version}}"
+          tag="${INPUT_TAG:-${farmos_version}-oidc-${oidc_version}-r${revision}}"
           if [[ ! "${tag}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
             echo "Invalid image tag: ${tag}" >&2
             exit 1

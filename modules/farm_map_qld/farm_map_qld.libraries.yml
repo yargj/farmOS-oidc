@@ -1,0 +1,6 @@
+qld_satellite:
+  js:
+    js/farmOS.map.behaviors.qld_satellite.js: { }
+  dependencies:
+    - core/drupalSettings
+    - farm_map/farmOS-map
