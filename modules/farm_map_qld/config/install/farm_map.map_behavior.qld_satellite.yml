@@ -6,6 +6,6 @@ dependencies:
       - farm_map_qld
 id: qld_satellite
 label: 'Queensland satellite'
-description: 'Displays the Queensland Government whole-of-state satellite imagery.'
+description: 'Displays Queensland Government imagery basemaps.'
 library: 'farm_map_qld/qld_satellite'
 settings: {  }
