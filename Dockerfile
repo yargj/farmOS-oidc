@@ -38,10 +38,15 @@ USER root
 # image has no dev packages and this must not add any.
 # COMPOSER_HOME is a throw-away directory, so the download cache does not end
 # up in the image layer.
-# The two `test -f` lines fail the build if the module (or its dependency
-# externalauth) did not land where Drupal looks for contributed modules; the
-# last line prints the resolved versions into the build log (and fails if one
-# is missing from composer.lock).
+# Where composer puts a module depends on the project's installer paths, which
+# are not in this repository: the farmOS project places `drupal/log` at
+# /opt/drupal/web/modules/log (farmOS docs/development/environment/tests.md),
+# not under web/modules/contrib as the dev docs say, so a hard-coded path failed
+# the first build. The loop asks composer for the install path and fails the
+# build unless it is below the web root (/opt/drupal/web, where Drupal looks
+# for modules) and holds the module's .info.yml. The last two commands print
+# the resolved versions and the security advisories into the build log;
+# `composer audit` only reports (|| true), it does not decide anything.
 RUN set -eux; \
     export COMPOSER_HOME="$(mktemp -d)"; \
     cd /opt/drupal; \
@@ -49,8 +54,16 @@ RUN set -eux; \
       --no-interaction --no-progress --prefer-dist --update-no-dev \
       "drupal/openid_connect:${OPENID_CONNECT_VERSION}@alpha"; \
     rm -rf "${COMPOSER_HOME}"; \
-    test -f web/modules/contrib/openid_connect/openid_connect.info.yml; \
-    test -f web/modules/contrib/externalauth/externalauth.info.yml; \
-    composer show --locked | grep -E '^(drupal/(openid_connect|externalauth)|firebase/php-jwt) '
+    for pkg in drupal/openid_connect drupal/externalauth; do \
+      path="$(composer show --path "${pkg}" | awk '{print $2}')"; \
+      echo "${pkg} installed at ${path}"; \
+      case "${path}" in \
+        /opt/drupal/web/*) ;; \
+        *) echo "${pkg} is outside the web root: ${path}" >&2; exit 1 ;; \
+      esac; \
+      test -f "${path}/$(basename "${pkg}").info.yml"; \
+    done; \
+    composer show --locked | grep -E '^(drupal/(openid_connect|externalauth|core)|firebase/php-jwt|farmos/farmos) '; \
+    composer audit --locked || true
 
 USER www-data
